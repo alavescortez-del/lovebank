@@ -6,16 +6,24 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  SafeAreaView,
+  StatusBar,
+  Platform,
+  Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Feather } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useCouple } from '../contexts/CoupleContext';
 import { supabase } from '../lib/supabase';
 import { TransactionFeed } from '../types';
 
+const { width } = Dimensions.get('window');
+const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 48 : StatusBar.currentHeight || 24;
+
 export default function HomeScreen() {
   const { profile, signOut } = useAuth();
-  const { couple, partner, stats, refreshCouple } = useCouple();
+  const { couple, partner, refreshCouple } = useCouple();
   const [transactions, setTransactions] = useState<TransactionFeed[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -54,17 +62,8 @@ export default function HomeScreen() {
     return (xpInCurrentLevel / (xpForNextLevel - Math.pow((couple.level - 1) * 10, 2))) * 100;
   };
 
-  const getCategoryColor = (category: string) => {
-    switch (category) {
-      case 'reward_soft':
-        return '#4ECDC4';
-      case 'reward_spicy':
-        return '#FF6B6B';
-      case 'reward_hot':
-        return '#FF416C';
-      default:
-        return '#95E1D3';
-    }
+  const getInitials = (name: string | undefined) => {
+    return name ? name.substring(0, 1).toUpperCase() : '?';
   };
 
   const formatTransactionText = (transaction: TransactionFeed) => {
@@ -72,429 +71,536 @@ export default function HomeScreen() {
     const name = isMe ? 'Vous' : transaction.performer_username;
 
     if (transaction.is_anonymous && !isMe) {
-      // Mystère pour le partenaire
-      const categoryName =
-        transaction.category === 'reward_hot'
-          ? 'HOT 🔥'
-          : transaction.category === 'reward_spicy'
-          ? 'SPICY 🌶️'
-          : 'SOFT 💕';
-      return `${name} a acheté une récompense ${categoryName} mystère pour ${Math.abs(
-        transaction.amount
-      )} LoveCoins`;
+        return "🎁 Récompense mystère";
     }
-
-    if (transaction.amount > 0) {
-      return `${name} a gagné ${transaction.amount} LoveCoins : ${transaction.description}`;
-    } else {
-      return `${name} a dépensé ${Math.abs(transaction.amount)} LoveCoins : ${
-        transaction.description
-      }`;
-    }
+    return transaction.description;
   };
 
-  if (!couple || !partner) {
+  if (!couple) {
     return (
-      <LinearGradient colors={['#FF6B9D', '#C06C84']} style={styles.container}>
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyEmoji}>💔</Text>
-          <Text style={styles.emptyText}>En attente de votre partenaire...</Text>
-        </View>
-      </LinearGradient>
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Chargement...</Text>
+      </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-        }
-      >
-        {/* Header avec level */}
-        <LinearGradient
-          colors={['#FF6B9D', '#C06C84']}
-          style={styles.header}
+    <View style={styles.mainContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      
+      {/* Background sombre et sensuel */}
+      <LinearGradient
+        colors={['#1a0b14', '#2d1b2e', '#1a0b14']}
+        style={styles.background}
+      />
+
+      <View style={styles.container}>
+        {/* Header avec Padding sécurisé */}
+        <View style={styles.header}>
+            <View>
+                <Text style={styles.appName}>LOVEBANK</Text>
+                <Text style={styles.appSubtitle}>PREMIUM COUPLE</Text>
+            </View>
+            <TouchableOpacity onPress={signOut} style={styles.settingsButton}>
+                <Feather name="settings" size={24} color="#FFF" />
+            </TouchableOpacity>
+        </View>
+
+        <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#D4AF37" />
+            }
         >
-          <View style={styles.levelContainer}>
-            <Text style={styles.levelLabel}>Niveau {couple.level}</Text>
-            <View style={styles.progressBarContainer}>
-              <View
-                style={[styles.progressBar, { width: `${calculateProgress()}%` }]}
-              />
-            </View>
-            <Text style={styles.xpText}>{couple.experience} XP</Text>
-          </View>
-
-          <TouchableOpacity onPress={signOut} style={styles.logoutButton}>
-            <Text style={styles.logoutText}>Déconnexion</Text>
-          </TouchableOpacity>
-        </LinearGradient>
-
-        {/* Duality: Les deux partenaires */}
-        <View style={styles.partnersContainer}>
-          {/* Partenaire de gauche (utilisateur actuel) */}
-          <LinearGradient
-            colors={['#667eea', '#764ba2']}
-            style={styles.partnerCard}
-          >
-            <View style={styles.avatarContainer}>
-              <Text style={styles.avatarEmoji}>
-                {profile?.username?.charAt(0).toUpperCase() || '👤'}
-              </Text>
-            </View>
-            <Text style={styles.partnerName}>{profile?.username}</Text>
-            <Text style={styles.partnerLabel}>Vous</Text>
-            <View style={styles.balanceContainer}>
-              <Text style={styles.loveCoinSymbol}>L</Text>
-              <Text style={styles.balance}>{profile?.balance || 0}</Text>
-            </View>
-            <Text style={styles.balanceLabel}>LoveCoins</Text>
-          </LinearGradient>
-
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={styles.heartContainer}>
-              <Text style={styles.heartEmoji}>❤️</Text>
-            </View>
-          </View>
-
-          {/* Partenaire de droite */}
-          <LinearGradient
-            colors={['#f093fb', '#f5576c']}
-            style={styles.partnerCard}
-          >
-            <View style={styles.avatarContainer}>
-              <Text style={styles.avatarEmoji}>
-                {partner?.username?.charAt(0).toUpperCase() || '👤'}
-              </Text>
-            </View>
-            <Text style={styles.partnerName}>{partner?.username}</Text>
-            <Text style={styles.partnerLabel}>Votre partenaire</Text>
-            <View style={styles.balanceContainer}>
-              <Text style={styles.loveCoinSymbol}>L</Text>
-              <Text style={styles.balance}>{partner?.balance || 0}</Text>
-            </View>
-            <Text style={styles.balanceLabel}>LoveCoins</Text>
-          </LinearGradient>
-        </View>
-
-        {/* Feed de transactions */}
-        <View style={styles.feedContainer}>
-          <Text style={styles.feedTitle}>Activité récente</Text>
-
-          {transactions.length === 0 ? (
-            <View style={styles.emptyFeed}>
-              <Text style={styles.emptyFeedText}>
-                Aucune activité pour le moment.{'\n'}
-                Commencez à relever des défis ! 🎯
-              </Text>
-            </View>
-          ) : (
-            transactions.map((transaction) => (
-              <View
-                key={transaction.id}
-                style={[
-                  styles.transactionCard,
-                  { borderLeftColor: getCategoryColor(transaction.category) },
-                ]}
-              >
-                <View style={styles.transactionHeader}>
-                  <Text style={styles.transactionTime}>
-                    {new Date(transaction.created_at).toLocaleDateString('fr-FR', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.transactionAmount,
-                      {
-                        color:
-                          transaction.amount > 0
-                            ? '#4ECDC4'
-                            : transaction.is_anonymous
-                            ? '#FF416C'
-                            : '#FF6B6B',
-                      },
-                    ]}
-                  >
-                    {transaction.amount > 0 ? '+' : ''}
-                    {transaction.amount} L
-                  </Text>
+            {/* La CARTE LoveBank Premium */}
+            <LinearGradient
+                colors={['#2C2C2C', '#1A1A1A', '#000000']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.creditCard}
+            >
+                {/* Effet brillant/doré sur la carte - Maintenant contenu dans la carte */}
+                <View style={styles.cardShine} />
+                
+                <View style={styles.cardHeader}>
+                    <Text style={styles.cardChip}>💳</Text>
+                    <Text style={styles.cardLabel}>LOVE BANK</Text>
                 </View>
-                <Text style={styles.transactionText}>
-                  {formatTransactionText(transaction)}
-                </Text>
-                {transaction.is_anonymous &&
-                  transaction.performer_id !== profile?.id && (
-                    <View style={styles.mysteryBadge}>
-                      <Text style={styles.mysteryText}>🔒 MYSTÈRE</Text>
+
+                <View style={styles.cardContent}>
+                    {/* MOI */}
+                    <View style={styles.partnerColumn}>
+                        <View style={styles.avatarRing}>
+                            <View style={styles.avatar}>
+                                <Text style={styles.avatarText}>{getInitials(profile?.username)}</Text>
+                            </View>
+                        </View>
+                        <Text style={styles.partnerName} numberOfLines={1}>{profile?.username}</Text>
+                        <Text style={styles.loveAmount}>{profile?.balance} ₮</Text>
                     </View>
-                  )}
-              </View>
-            ))
-          )}
-        </View>
 
-        {/* Quick Actions */}
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity style={styles.actionButton}>
-            <LinearGradient
-              colors={['#4ECDC4', '#44A08D']}
-              style={styles.actionGradient}
-            >
-              <Text style={styles.actionEmoji}>🎯</Text>
-              <Text style={styles.actionText}>Défis</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+                    {/* COEUR CENTRAL */}
+                    <View style={styles.heartContainer}>
+                        <LinearGradient
+                            colors={['#D4145A', '#FBB03B']}
+                            style={styles.heartCircle}
+                        >
+                            <Text style={styles.heartIcon}>❤️</Text>
+                        </LinearGradient>
+                        <View style={styles.connectorLine} />
+                    </View>
 
-          <TouchableOpacity style={styles.actionButton}>
-            <LinearGradient
-              colors={['#FF6B6B', '#FF416C']}
-              style={styles.actionGradient}
-            >
-              <Text style={styles.actionEmoji}>🎁</Text>
-              <Text style={styles.actionText}>Boutique</Text>
+                    {/* PARTENAIRE */}
+                    <View style={styles.partnerColumn}>
+                        {partner ? (
+                            <>
+                                <View style={[styles.avatarRing, styles.partnerRing]}>
+                                    <View style={styles.avatar}>
+                                        <Text style={styles.avatarText}>{getInitials(partner.username)}</Text>
+                                    </View>
+                                </View>
+                                <Text style={styles.partnerName} numberOfLines={1}>{partner.username}</Text>
+                                <Text style={styles.loveAmount}>{partner.balance} ₮</Text>
+                            </>
+                        ) : (
+                            <>
+                                <View style={[styles.avatarRing, { borderColor: '#444' }]}>
+                                    <View style={[styles.avatar, { backgroundColor: '#333' }]}>
+                                        <Text style={styles.avatarText}>?</Text>
+                                    </View>
+                                </View>
+                                <Text style={styles.inviteCode}>{couple.code_invite}</Text>
+                                <Text style={styles.inviteLabel}>Code</Text>
+                            </>
+                        )}
+                    </View>
+                </View>
+
+                {/* Footer Carte */}
+                <View style={styles.cardFooter}>
+                    <Text style={styles.cardNumber}>**** **** **** 6969</Text>
+                    <Text style={styles.cardExpiry}>VALID THRU 12/99</Text>
+                </View>
             </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+
+            {/* Niveau */}
+            <View style={styles.levelContainer}>
+                <View style={styles.levelInfo}>
+                    <Text style={styles.levelText}>Niveau {couple.level}</Text>
+                    <Text style={styles.xpText}>{couple.experience} XP</Text>
+                </View>
+                <View style={styles.progressBarBg}>
+                    <LinearGradient
+                        colors={['#D4AF37', '#FBB03B']} // Or et Ambre
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={[styles.progressBarFill, { width: `${calculateProgress()}%` }]}
+                    />
+                </View>
+            </View>
+
+            {/* Actions Rapides */}
+            <View style={styles.actionsGrid}>
+                <TouchableOpacity style={styles.actionBtn}>
+                    <LinearGradient
+                        colors={['#FF416C', '#FF4B2B']}
+                        style={styles.actionGradient}
+                    >
+                        <Text style={styles.actionEmoji}>🔥</Text>
+                    </LinearGradient>
+                    <Text style={styles.actionLabel}>Défis Hot</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.actionBtn}>
+                    <LinearGradient
+                        colors={['#8E2DE2', '#4A00E0']}
+                        style={styles.actionGradient}
+                    >
+                        <Text style={styles.actionEmoji}>🎲</Text>
+                    </LinearGradient>
+                    <Text style={styles.actionLabel}>Jeux</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.actionBtn}>
+                    <LinearGradient
+                        colors={['#11998e', '#38ef7d']}
+                        style={styles.actionGradient}
+                    >
+                        <Text style={styles.actionEmoji}>🎁</Text>
+                    </LinearGradient>
+                    <Text style={styles.actionLabel}>Shop</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.actionBtn}>
+                    <LinearGradient
+                        colors={['#F2994A', '#F2C94C']}
+                        style={styles.actionGradient}
+                    >
+                        <Text style={styles.actionEmoji}>✨</Text>
+                    </LinearGradient>
+                    <Text style={styles.actionLabel}>Bonus</Text>
+                </TouchableOpacity>
+            </View>
+
+            {/* Feed */}
+            <View style={styles.feedSection}>
+                <Text style={styles.feedTitle}>Historique des plaisirs</Text>
+                {transactions.length === 0 ? (
+                    <View style={styles.emptyContainer}>
+                        <Text style={styles.emptyText}>Rien pour le moment...</Text>
+                        <Text style={styles.emptySubtext}>Commencez à jouer pour remplir l'historique !</Text>
+                    </View>
+                ) : (
+                    transactions.map((t) => (
+                        <View key={t.id} style={styles.transactionItem}>
+                            <View style={[styles.iconBox, { backgroundColor: t.amount > 0 ? 'rgba(76, 217, 100, 0.1)' : 'rgba(255, 59, 48, 0.1)' }]}>
+                                <Text>{t.amount > 0 ? '💎' : '🔥'}</Text>
+                            </View>
+                            <View style={styles.transactionDetails}>
+                                <Text style={styles.transactionDesc}>{formatTransactionText(t)}</Text>
+                                <Text style={styles.transactionDate}>
+                                    {new Date(t.created_at).toLocaleDateString('fr-FR', { weekday: 'short', hour: '2-digit', minute:'2-digit' })}
+                                </Text>
+                            </View>
+                            <Text style={[styles.transactionValue, { color: t.amount > 0 ? '#4CD964' : '#FF3B30' }]}>
+                                {t.amount > 0 ? '+' : ''}{t.amount}
+                            </Text>
+                        </View>
+                    ))
+                )}
+            </View>
+
+        </ScrollView>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  mainContainer: {
+    flex: 1,
+    backgroundColor: '#1a0b14',
+  },
+  background: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    paddingTop: STATUSBAR_HEIGHT + 10, // Padding dynamique + marge
   },
-  header: {
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-  },
-  levelContainer: {
-    alignItems: 'center',
-  },
-  levelLabel: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFF',
-    marginBottom: 10,
-  },
-  progressBarContainer: {
-    width: '100%',
-    height: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    borderRadius: 5,
-    overflow: 'hidden',
-    marginBottom: 5,
-  },
-  progressBar: {
-    height: '100%',
-    backgroundColor: '#FFD700',
-    borderRadius: 5,
-  },
-  xpText: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.9)',
-  },
-  logoutButton: {
-    position: 'absolute',
-    top: 60,
-    right: 20,
-  },
-  logoutText: {
-    color: '#FFF',
-    fontSize: 14,
-  },
-  partnersContainer: {
-    flexDirection: 'row',
-    padding: 20,
-    gap: 10,
-  },
-  partnerCard: {
+  loadingContainer: {
     flex: 1,
-    borderRadius: 20,
-    padding: 20,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  avatarContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    alignItems: 'center',
+    backgroundColor: '#1a0b14',
   },
-  avatarEmoji: {
-    fontSize: 30,
+  loadingText: {
+    color: '#D4AF37',
+    fontSize: 16,
+  },
+  scrollContent: {
+    paddingBottom: 40,
+  },
+  
+  // Header
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingBottom: 25, // Un peu plus d'espace sous le header
+  },
+  appName: {
+    fontSize: 28,
+    fontWeight: '900',
     color: '#FFF',
+    letterSpacing: 1,
+    fontFamily: Platform.OS === 'ios' ? 'Didot' : 'serif',
   },
-  partnerName: {
+  appSubtitle: {
+    fontSize: 10,
+    color: '#D4AF37',
+    letterSpacing: 3,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  settingsButton: {
+    padding: 8,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 12,
+  },
+
+  // Credit Card
+  creditCard: {
+    marginHorizontal: 20,
+    height: 220,
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 30,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.3)',
+    shadowColor: '#D4AF37',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
+    justifyContent: 'space-between',
+    overflow: 'hidden', // Empêche le reflet de sortir
+  },
+  cardShine: {
+    position: 'absolute',
+    top: -50,
+    left: -50,
+    width: 200,
+    height: 200,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 100,
+    transform: [{ scaleX: 2 }],
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardChip: {
+    fontSize: 32,
+  },
+  cardLabel: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 2,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
+  },
+  cardContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  partnerColumn: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  avatarRing: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2,
+    borderColor: '#D4AF37',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  partnerRing: {
+    borderColor: '#FBB03B',
+  },
+  avatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#FFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
     fontSize: 18,
     fontWeight: 'bold',
+    color: '#000',
+  },
+  partnerName: {
     color: '#FFF',
-    marginBottom: 5,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 4,
   },
-  partnerLabel: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.8)',
-    marginBottom: 15,
-  },
-  balanceContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 5,
-  },
-  loveCoinSymbol: {
-    fontSize: 28,
+  loveAmount: {
+    color: '#D4AF37',
+    fontSize: 16,
     fontWeight: 'bold',
-    color: '#FFD700',
-    marginRight: 5,
-  },
-  balance: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  balanceLabel: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.8)',
-  },
-  divider: {
-    width: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   heartContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 50,
+    zIndex: 10,
+  },
+  heartCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#FFF',
-    alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  heartEmoji: {
-    fontSize: 20,
-  },
-  feedContainer: {
-    padding: 20,
-  },
-  feedTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 15,
-  },
-  emptyFeed: {
-    padding: 40,
     alignItems: 'center',
+    shadowColor: '#FF416C',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 10,
   },
-  emptyFeedText: {
-    fontSize: 16,
-    color: '#999',
-    textAlign: 'center',
-    lineHeight: 24,
+  heartIcon: {
+    fontSize: 18,
   },
-  transactionCard: {
-    backgroundColor: '#FFF',
-    borderRadius: 15,
-    padding: 15,
-    marginBottom: 10,
-    borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+  connectorLine: {
+    position: 'absolute',
+    height: 2,
+    width: 120,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    zIndex: -1,
   },
-  transactionHeader: {
+  inviteCode: {
+    color: '#FF3B30',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  inviteLabel: {
+    color: '#666',
+    fontSize: 10,
+  },
+  cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'flex-end',
   },
-  transactionTime: {
-    fontSize: 12,
-    color: '#999',
-  },
-  transactionAmount: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  transactionText: {
+  cardNumber: {
+    color: 'rgba(255,255,255,0.8)',
     fontSize: 14,
-    color: '#333',
-    lineHeight: 20,
+    letterSpacing: 2,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
-  mysteryBadge: {
-    marginTop: 8,
-    backgroundColor: 'rgba(255, 65, 108, 0.1)',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
+  cardExpiry: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 10,
   },
-  mysteryText: {
-    fontSize: 12,
-    color: '#FF416C',
-    fontWeight: 'bold',
+
+  // Level
+  levelContainer: {
+    marginHorizontal: 24,
+    marginBottom: 30,
   },
-  actionsContainer: {
+  levelInfo: {
     flexDirection: 'row',
-    padding: 20,
-    gap: 15,
-    paddingBottom: 40,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  actionButton: {
-    flex: 1,
-    borderRadius: 15,
+  levelText: {
+    color: '#FFF',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  xpText: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 12,
+  },
+  progressBarBg: {
+    height: 6,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 3,
     overflow: 'hidden',
-    shadowColor: '#000',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+
+  // Actions
+  actionsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginBottom: 30,
+  },
+  actionBtn: {
+    alignItems: 'center',
+    width: width / 4 - 20,
+  },
+  actionGradient: {
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+    shadowColor: '#FFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 5,
   },
-  actionGradient: {
-    padding: 20,
-    alignItems: 'center',
-  },
   actionEmoji: {
-    fontSize: 40,
-    marginBottom: 10,
+    fontSize: 24,
   },
-  actionText: {
-    fontSize: 16,
+  actionLabel: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+
+  // Feed
+  feedSection: {
+    backgroundColor: '#FFF',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    padding: 24,
+    minHeight: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    elevation: 10,
+  },
+  feedTitle: {
+    fontSize: 18,
     fontWeight: 'bold',
-    color: '#FFF',
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyEmoji: {
-    fontSize: 80,
+    color: '#1a0b14',
     marginBottom: 20,
   },
+  emptyContainer: {
+    alignItems: 'center',
+    padding: 20,
+  },
   emptyText: {
-    fontSize: 18,
-    color: '#FFF',
-    textAlign: 'center',
+    color: '#333',
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 5,
+  },
+  emptySubtext: {
+    color: '#999',
+    fontSize: 14,
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 15,
+  },
+  transactionDetails: {
+    flex: 1,
+  },
+  transactionDesc: {
+    color: '#1a0b14',
+    fontWeight: '600',
+    fontSize: 14,
+    marginBottom: 2,
+  },
+  transactionDate: {
+    color: '#999',
+    fontSize: 12,
+  },
+  transactionValue: {
+    fontWeight: 'bold',
+    fontSize: 16,
   },
 });

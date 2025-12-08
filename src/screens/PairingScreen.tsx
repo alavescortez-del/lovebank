@@ -14,11 +14,20 @@ import { useAuth } from '../contexts/AuthContext';
 
 export default function PairingScreen() {
   const { createCouple, joinCouple } = useCouple();
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, signOut } = useAuth();
   const [mode, setMode] = useState<'choose' | 'create' | 'join'>('choose');
   const [inviteCode, setInviteCode] = useState('');
   const [generatedCode, setGeneratedCode] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      Alert.alert('Déconnexion', 'Vous avez été déconnecté avec succès');
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
 
   const handleCreateCouple = async () => {
     setLoading(true);
@@ -26,7 +35,8 @@ export default function PairingScreen() {
       const result = await createCouple();
       setGeneratedCode(result.invite_code);
       setMode('create');
-      await refreshProfile();
+      // On ne refresh PAS le profil ici pour laisser l'utilisateur voir le code
+      // Le refresh se fera quand il cliquera sur "Continuer"
     } catch (error: any) {
       Alert.alert('Erreur', error.message || 'Impossible de créer le couple');
     } finally {
@@ -69,6 +79,13 @@ export default function PairingScreen() {
         style={styles.container}
       >
         <View style={styles.content}>
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={handleSignOut}
+          >
+            <Text style={styles.logoutText}>Se déconnecter</Text>
+          </TouchableOpacity>
+
           <Text style={styles.emoji}>💑</Text>
           <Text style={styles.title}>Couple créé !</Text>
           <Text style={styles.subtitle}>
@@ -86,12 +103,41 @@ export default function PairingScreen() {
               end={{ x: 1, y: 0 }}
               style={styles.buttonGradient}
             >
-              <Text style={styles.buttonText}>Partager le code</Text>
+              <Text style={styles.buttonText}>📤 Partager le code</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.shareButton, { marginTop: 15 }]} 
+            onPress={() => {
+              Alert.alert(
+                'Continuer seul(e) ?',
+                'Vous pourrez toujours inviter votre partenaire plus tard depuis les paramètres.',
+                [
+                  { text: 'Annuler', style: 'cancel' },
+                  { 
+                    text: 'Continuer', 
+                    onPress: () => {
+                      // Force un refresh du profil pour déclencher la navigation
+                      refreshProfile();
+                    }
+                  }
+                ]
+              );
+            }}
+          >
+            <LinearGradient
+              colors={['rgba(255, 255, 255, 0.3)', 'rgba(255, 255, 255, 0.2)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.buttonGradient}
+            >
+              <Text style={styles.buttonText}>➡️ Continuer sans partenaire</Text>
             </LinearGradient>
           </TouchableOpacity>
 
           <Text style={styles.waitingText}>
-            En attente de votre partenaire...
+            💡 Votre partenaire pourra vous rejoindre à tout moment avec ce code
           </Text>
         </View>
       </LinearGradient>
@@ -158,6 +204,13 @@ export default function PairingScreen() {
       style={styles.container}
     >
       <View style={styles.content}>
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleSignOut}
+        >
+          <Text style={styles.logoutText}>Se déconnecter</Text>
+        </TouchableOpacity>
+
         <Text style={styles.emoji}>❤️</Text>
         <Text style={styles.title}>Connectez-vous à votre partenaire</Text>
         <Text style={styles.subtitle}>
@@ -220,6 +273,19 @@ const styles = StyleSheet.create({
   backText: {
     color: '#FFF',
     fontSize: 16,
+  },
+  logoutButton: {
+    position: 'absolute',
+    top: 60,
+    right: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  logoutText: {
+    color: '#FFF',
+    fontSize: 14,
   },
   emoji: {
     fontSize: 80,
